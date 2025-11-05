@@ -1,12 +1,14 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCafeNegative(t *testing.T) {
@@ -46,5 +48,61 @@ func TestCafeWhenOk(t *testing.T) {
 		handler.ServeHTTP(response, req)
 
 		assert.Equal(t, http.StatusOK, response.Code)
+	}
+}
+
+func TestCafeCount(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+	requests := []struct {
+		count int // передаваемое значение count
+		want  int // ожидаемое количество кафе в ответе
+	}{
+		{0, 0},
+		{1, 1},
+		{2, 2},
+		{100, len(cafeList["moscow"])},
+	}
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+		reqCount := fmt.Sprintf("/cafe?count=%d&city=moscow", v.count)
+		req := httptest.NewRequest("GET", reqCount, nil)
+		handler.ServeHTTP(response, req)
+		require.Equal(t, http.StatusOK, response.Code)
+		if response.Body.String() == "" {
+			assert.Equal(t, 0, v.want)
+		} else {
+			respCafeCount := strings.Split(response.Body.String(), ",")
+			assert.Equal(t, len(respCafeCount), v.want)
+		}
+	}
+}
+
+func TestCafeSearch(t *testing.T) {
+	handler := http.HandlerFunc(mainHandle)
+	requests := []struct {
+		search    string // передаваемое значение count
+		wantCount int    // ожидаемое количество кафе в ответе
+	}{
+		{"фасоль", 0},
+		{"кофе", 2},
+		{"вилка", 1},
+	}
+	for _, v := range requests {
+		response := httptest.NewRecorder()
+		reqSearch := fmt.Sprintf("/cafe?city=moscow&search=%s", v.search)
+		req := httptest.NewRequest("GET", reqSearch, nil)
+		handler.ServeHTTP(response, req)
+		require.Equal(t, http.StatusOK, response.Code)
+		if response.Body.String() == "" {
+			assert.Equal(t, 0, v.wantCount)
+		} else {
+			respCafe := strings.Split(strings.TrimSpace(response.Body.String()), ",")
+			for _, s := range respCafe {
+				if !strings.Contains(strings.ToLower(s), strings.ToLower(v.search)) {
+					fmt.Printf("Ошибка поиска: ответ %s не соответствует запросу %s", s, v.search)
+				}
+			}
+			assert.Equal(t, len(respCafe), v.wantCount)
+		}
 	}
 }
